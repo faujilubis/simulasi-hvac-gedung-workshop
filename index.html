@@ -1,0 +1,544 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Simulasi Kontrol Blower — Workshop</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0b1118;
+      --panel: #121c27;
+      --panel-2: #172330;
+      --line: #29394a;
+      --muted: #91a1b2;
+      --text: #e8f0f7;
+      --cyan: #46d8dc;
+      --green: #55e39b;
+      --amber: #ffbf5b;
+      --red: #ff6876;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-width: 320px;
+      background:
+        radial-gradient(ellipse at 68% -10%, #1a3444 0, transparent 38%),
+        var(--bg);
+      color: var(--text);
+    }
+    button, input { font: inherit; }
+    .app { max-width: 1440px; margin: auto; padding: 28px clamp(16px, 3vw, 42px) 36px; }
+    header { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; margin-bottom: 22px; }
+    .eyebrow { color: var(--cyan); text-transform: uppercase; letter-spacing: .16em; font-size: 11px; font-weight: 800; }
+    h1 { font-size: clamp(24px, 3vw, 36px); margin: 7px 0 6px; letter-spacing: -.035em; }
+    .subtitle { margin: 0; color: var(--muted); font-size: 14px; }
+    .live-badge { border: 1px solid var(--line); background: #101923; border-radius: 999px; padding: 9px 13px; font-size: 12px; color: #b7c6d3; white-space: nowrap; }
+    .live-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--green); margin-right: 7px; box-shadow: 0 0 12px #55e39b99; }
+    .metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 14px; }
+    .metric, .card { border: 1px solid var(--line); background: linear-gradient(145deg, #14202c, #101923); border-radius: 13px; }
+    .metric { padding: 15px 17px; min-height: 83px; }
+    .metric-label { font-size: 11px; text-transform: uppercase; letter-spacing: .1em; color: var(--muted); }
+    .metric-value { margin-top: 6px; font-size: 22px; font-weight: 750; letter-spacing: -.03em; }
+    .metric-value small { color: var(--muted); font-size: 12px; font-weight: 500; letter-spacing: 0; }
+    .dashboard { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(330px, .95fr); gap: 14px; }
+    .card { overflow: hidden; }
+    .card-head { display: flex; align-items: center; justify-content: space-between; padding: 15px 18px; border-bottom: 1px solid var(--line); gap: 12px; }
+    .card-title { font-size: 14px; font-weight: 700; }
+    .card-kicker { color: var(--muted); font-size: 11px; margin-top: 3px; }
+    .scene { padding: 10px 12px 0; background: linear-gradient(#101a24, #111b25); }
+    .scene svg { width: 100%; display: block; }
+    .scene-status { padding: 10px 18px 15px; display: flex; align-items: center; justify-content: space-between; gap: 12px; color: var(--muted); font-size: 12px; }
+    .state-chip { display: inline-flex; gap: 7px; align-items: center; border-radius: 99px; padding: 6px 9px; font-size: 11px; font-weight: 750; color: var(--muted); background: #1b2835; }
+    .state-chip.running { color: var(--green); background: #143427; }
+    .state-chip.fault { color: var(--red); background: #3a2028; }
+    .controls { padding: 17px; }
+    .mode-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+    .mode-label { color: var(--muted); font-size: 12px; }
+    .segmented { padding: 3px; background: #0b131b; border: 1px solid var(--line); border-radius: 8px; display: flex; }
+    .segmented button { background: transparent; color: var(--muted); border: 0; border-radius: 5px; padding: 7px 11px; font-size: 11px; cursor: pointer; }
+    .segmented button.active { background: #243746; color: var(--text); }
+    .button-row { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
+    .control-btn { border: 1px solid var(--line); background: #182532; color: var(--text); padding: 11px 10px; border-radius: 8px; cursor: pointer; font-size: 12px; font-weight: 700; transition: .15s ease; }
+    .control-btn:hover:not(:disabled) { filter: brightness(1.18); transform: translateY(-1px); }
+    .control-btn:disabled { opacity: .4; cursor: not-allowed; }
+    .control-btn.start { border-color: #2b7958; background: #174630; color: #8df0ba; }
+    .control-btn.stop { border-color: #8a3843; background: #49232a; color: #ff9ba4; }
+    .control-btn.emergency { grid-column: span 2; border-color: #6d2830; background: #35171c; color: #ff8791; }
+    .control-btn.emergency.pressed { background: #9c202d; color: white; box-shadow: 0 0 18px #ff445544; }
+    .setpoint { margin-top: 17px; padding-top: 15px; border-top: 1px solid var(--line); }
+    .setpoint-top { display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 8px; }
+    .setpoint-top span:last-child { color: var(--cyan); font-weight: 750; }
+    input[type="range"] { width: 100%; accent-color: var(--cyan); cursor: pointer; }
+    .range-labels { display: flex; justify-content: space-between; font-size: 10px; color: var(--muted); }
+    .fault-row { display: flex; gap: 8px; align-items: center; margin-top: 15px; color: var(--muted); font-size: 11px; }
+    .fault-row .control-btn { margin-left: auto; padding: 7px 10px; font-size: 10px; }
+    .lower { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(300px, .7fr); gap: 14px; margin-top: 14px; }
+    .schematic { padding: 8px 13px 10px; overflow-x: auto; }
+    .schematic svg { min-width: 590px; width: 100%; display: block; }
+    .legend { display: flex; gap: 15px; flex-wrap: wrap; padding: 0 17px 15px; color: var(--muted); font-size: 10px; }
+    .legend i { width: 17px; height: 3px; display: inline-block; vertical-align: middle; margin-right: 5px; background: #526170; }
+    .legend .energized { background: var(--green); }
+    .legend .control { background: var(--amber); }
+    .notes { padding: 16px 18px; }
+    .notes h2 { font-size: 13px; margin: 0 0 10px; }
+    .notes p { font-size: 11px; color: var(--muted); line-height: 1.55; margin: 0 0 9px; }
+    .notes p:last-child { margin-bottom: 0; }
+    .notice { margin-top: 14px; border: 1px solid #5b4928; background: #272215; color: #dec994; border-radius: 9px; padding: 11px 14px; font-size: 11px; line-height: 1.5; }
+
+    /* Workshop scene */
+    .roof { fill: #263745; stroke: #536779; stroke-width: 2; }
+    .wall { fill: #1b2935; stroke: #415362; stroke-width: 2; }
+    .floor { fill: #18232d; stroke: #3c4e5e; stroke-width: 2; }
+    .beam { stroke: #334655; stroke-width: 3; }
+    .window { fill: #203b4b; stroke: #4a6374; stroke-width: 2; }
+    .machine { fill: #263642; stroke: #7e94a5; stroke-width: 2; }
+    .fan-blade { fill: #65d9dc; opacity: .83; }
+    .running .fan-rotor { animation: spin .75s linear infinite; transform-box: fill-box; transform-origin: center; }
+    .air { opacity: 0; stroke: #48d8dc; stroke-width: 3; stroke-linecap: round; stroke-dasharray: 8 12; }
+    .running .air { opacity: .9; animation: airflow 1s linear infinite; }
+    .lamp { fill: #42505b; }
+    .running .lamp { fill: #ffcf69; filter: drop-shadow(0 0 8px #ffcf69); }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    @keyframes airflow { to { stroke-dashoffset: -40; } }
+    .wire { fill: none; stroke: #526170; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+    .wire.on { stroke: var(--green); filter: drop-shadow(0 0 3px #55e39b80); }
+    .wire.ctrl-on { stroke: var(--amber); }
+    .symbol { fill: #101923; stroke: #9aabba; stroke-width: 2; }
+    .contact.closed { stroke: var(--green); }
+    .contact.open { stroke: #526170; }
+    .coil.on { stroke: var(--amber); filter: drop-shadow(0 0 4px #ffbf5b66); }
+    .sch-label { fill: #bdcbd7; font: 11px ui-sans-serif, system-ui, sans-serif; }
+    .sch-small { fill: #8394a4; font: 9px ui-sans-serif, system-ui, sans-serif; }
+    .sch-title { fill: #edf4fa; font: 700 11px ui-sans-serif, system-ui, sans-serif; }
+    @media (max-width: 900px) {
+      .dashboard, .lower { grid-template-columns: 1fr; }
+      .metrics { grid-template-columns: repeat(2, 1fr); }
+    }
+    @media (max-width: 520px) {
+      .app { padding-top: 20px; }
+      header { flex-direction: column; }
+      .metrics { gap: 8px; }
+      .metric { padding: 12px; min-height: 73px; }
+      .metric-value { font-size: 19px; }
+      .scene { padding-left: 4px; padding-right: 4px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <header>
+      <div>
+        <div class="eyebrow">Simulasi HVAC · Gedung workshop</div>
+        <h1>Kontrol blower & sirkulasi udara</h1>
+        <p class="subtitle">Starter DOL dengan mode manual/otomatis, interlock, dan proteksi beban lebih.</p>
+      </div>
+      <div class="live-badge"><span class="live-dot"></span>SIMULASI AKTIF</div>
+    </header>
+
+    <section class="metrics" aria-label="Status sistem">
+      <div class="metric"><div class="metric-label">Status blower</div><div class="metric-value" id="statusMetric">BERHENTI</div></div>
+      <div class="metric"><div class="metric-label">Suhu workshop</div><div class="metric-value"><span id="tempMetric">29.0</span><small> °C</small></div></div>
+      <div class="metric"><div class="metric-label">Kecepatan motor</div><div class="metric-value"><span id="speedMetric">0</span><small> rpm</small></div></div>
+      <div class="metric"><div class="metric-label">Arus motor</div><div class="metric-value"><span id="currentMetric">0.0</span><small> A</small></div></div>
+    </section>
+
+    <section class="dashboard">
+      <article class="card">
+        <div class="card-head">
+          <div>
+            <div class="card-title">Visualisasi gedung workshop</div>
+            <div class="card-kicker">Blower ekstraksi atap · aliran udara ditandai garis cyan</div>
+          </div>
+          <span class="state-chip" id="sceneChip"><span>●</span><span>STANDBY</span></span>
+        </div>
+        <div class="scene" id="scene">
+          <svg viewBox="0 0 800 340" role="img" aria-label="Ilustrasi workshop dengan blower atap dan aliran udara">
+            <defs>
+              <linearGradient id="sky" x2="0" y2="1">
+                <stop stop-color="#142635"/>
+                <stop offset="1" stop-color="#1b2b37"/>
+              </linearGradient>
+              <linearGradient id="inside" x2="0" y2="1">
+                <stop stop-color="#253643"/>
+                <stop offset="1" stop-color="#18242e"/>
+              </linearGradient>
+              <pattern id="grid" width="28" height="28" patternUnits="userSpaceOnUse">
+                <path d="M28 0H0V28" fill="none" stroke="#718291" stroke-opacity=".08"/>
+              </pattern>
+            </defs>
+            <rect width="800" height="340" fill="url(#sky)"/>
+            <path d="M0 266H800" stroke="#627382" stroke-width="2"/>
+            <path d="M0 267H800V340H0Z" fill="#121c25"/>
+            <path d="M0 267H800V340H0Z" fill="url(#grid)"/>
+            <path d="M104 101 400 28 697 101Z" class="roof"/>
+            <path d="M130 103H670V268H130Z" fill="url(#inside)" stroke="#526778" stroke-width="2"/>
+            <path d="M140 112H660V258H140Z" fill="url(#grid)" opacity=".8"/>
+            <path d="M130 268 104 284H697L670 268Z" class="floor"/>
+            <path d="M176 95V265M276 69V265M523 69V265M625 95V265" class="beam"/>
+            <path d="M158 130H243V180H158Z" class="window"/>
+            <path d="M557 130H642V180H557Z" class="window"/>
+            <path d="M197 131V180M218 131V180M596 131V180M618 131V180" stroke="#486273" stroke-width="2"/>
+            <path d="M337 120V236H456V120" fill="none" stroke="#617583" stroke-width="3"/>
+            <path d="M337 120H456" stroke="#718492" stroke-width="4"/>
+            <rect x="368" y="215" width="58" height="43" rx="3" class="machine"/>
+            <circle cx="397" cy="236" r="13" fill="#101a22" stroke="#8094a4" stroke-width="2"/>
+            <path d="M390 236h14M397 229v14" stroke="#8094a4" stroke-width="2"/>
+            <rect x="281" y="234" width="47" height="28" rx="3" class="machine"/>
+            <path d="M286 234V203H327V234M292 214H321" fill="none" stroke="#8293a1" stroke-width="2"/>
+            <rect x="475" y="230" width="48" height="32" rx="3" class="machine"/>
+            <path d="M483 230V211H516V230M487 219H512" fill="none" stroke="#8293a1" stroke-width="2"/>
+            <rect x="376" y="47" width="48" height="16" rx="3" fill="#1b2933" stroke="#8298a7" stroke-width="2"/>
+            <path d="M385 47V39H415V47" fill="#1b2933" stroke="#8298a7" stroke-width="2"/>
+            <circle cx="400" cy="39" r="4" class="lamp"/>
+            <g class="fan-rotor">
+              <circle cx="400" cy="54" r="18" fill="#14222d" stroke="#56cdd1" stroke-width="2"/>
+              <path d="M398 52C385 44 390 36 397 40C401 43 401 48 400 52Z" class="fan-blade"/>
+              <path d="M402 54C410 41 418 46 414 53C412 57 407 57 402 56Z" class="fan-blade"/>
+              <path d="M399 56C405 69 397 73 393 66C391 62 394 58 397 55Z" class="fan-blade"/>
+              <circle cx="400" cy="54" r="3" fill="#d5ffff"/>
+            </g>
+            <path d="M400 65V121H449V150" fill="none" stroke="#8ba0ae" stroke-width="8" opacity=".8"/>
+            <path d="M400 65V121H449V150" fill="none" stroke="#2c4553" stroke-width="4"/>
+            <path class="air" d="M448 152C473 150 476 170 454 178S432 196 456 205S477 223 452 231"/>
+            <path class="air" d="M444 152C421 151 418 169 439 179S460 196 438 207S420 224 443 232" style="animation-delay:.3s"/>
+            <path d="M388 71V96" class="air"/>
+            <path d="M370 100H430" stroke="#516776" stroke-width="2"/>
+            <text x="400" y="18" text-anchor="middle" fill="#a8bac7" font-size="10">BLOWER EXHAUST</text>
+            <text x="400" y="314" text-anchor="middle" fill="#718391" font-size="11" letter-spacing="2">LANTAI PRODUKSI · WORKSHOP</text>
+            <text x="179" y="203" fill="#91a2ae" font-size="9">AREA KERJA</text>
+          </svg>
+        </div>
+        <div class="scene-status">
+          <span id="sceneMessage">Menunggu perintah start atau kondisi suhu otomatis.</span>
+          <span id="modeReadout">MODE MANUAL</span>
+        </div>
+      </article>
+
+      <article class="card">
+        <div class="card-head">
+          <div>
+            <div class="card-title">Panel operator</div>
+            <div class="card-kicker">Kontrol dan simulasi kondisi sensor</div>
+          </div>
+        </div>
+        <div class="controls">
+          <div class="mode-row">
+            <span class="mode-label">Mode operasi</span>
+            <div class="segmented" role="group" aria-label="Mode operasi">
+              <button type="button" class="active" id="manualMode">MANUAL</button>
+              <button type="button" id="autoMode">OTOMATIS</button>
+            </div>
+          </div>
+          <div class="button-row">
+            <button type="button" class="control-btn start" id="startBtn">▶ &nbsp; START</button>
+            <button type="button" class="control-btn stop" id="stopBtn">■ &nbsp; STOP</button>
+            <button type="button" class="control-btn emergency" id="emergencyBtn">✚ &nbsp; EMERGENCY STOP — NORMAL</button>
+          </div>
+          <div class="setpoint">
+            <div class="setpoint-top">
+              <label for="tempSlider">Suhu workshop (sensor simulasi)</label>
+              <span><b id="tempReadout">29.0</b> °C</span>
+            </div>
+            <input id="tempSlider" type="range" min="18" max="40" step="0.5" value="29" aria-label="Suhu workshop">
+            <div class="range-labels"><span>18 °C</span><span>40 °C</span></div>
+          </div>
+          <div class="setpoint">
+            <div class="setpoint-top">
+              <label for="setpointSlider">Setpoint suhu otomatis</label>
+              <span><b id="setpointReadout">30.0</b> °C</span>
+            </div>
+            <input id="setpointSlider" type="range" min="22" max="36" step="0.5" value="30" aria-label="Setpoint suhu otomatis">
+            <div class="range-labels"><span>22 °C</span><span>36 °C</span></div>
+          </div>
+          <div class="fault-row">
+            <span id="overloadText">OL: normal</span>
+            <button type="button" class="control-btn" id="overloadBtn">Simulasikan overload</button>
+          </div>
+        </div>
+      </article>
+    </section>
+
+    <section class="lower">
+      <article class="card">
+        <div class="card-head">
+          <div>
+            <div class="card-title">Diagram kontrol & daya</div>
+            <div class="card-kicker">Starter Direct-On-Line (DOL) · komponen disederhanakan</div>
+          </div>
+        </div>
+        <div class="schematic">
+          <svg viewBox="0 0 760 270" role="img" aria-label="Diagram rangkaian daya tiga fasa dan kontrol ladder blower">
+            <text x="16" y="21" class="sch-title">RANGKAIAN DAYA 3 FASA</text>
+            <text x="18" y="57" class="sch-label">L1</text>
+            <text x="18" y="90" class="sch-label">L2</text>
+            <text x="18" y="123" class="sch-label">L3</text>
+            <path id="p1a" class="wire" d="M42 54H104"/>
+            <path id="p2a" class="wire" d="M42 87H104"/>
+            <path id="p3a" class="wire" d="M42 120H104"/>
+            <rect x="104" y="39" width="54" height="96" rx="4" class="symbol"/>
+            <text x="131" y="75" text-anchor="middle" class="sch-label">QF1</text>
+            <text x="131" y="93" text-anchor="middle" class="sch-small">MCB</text>
+            <path id="p1b" class="wire" d="M158 54H205"/>
+            <path id="p2b" class="wire" d="M158 87H205"/>
+            <path id="p3b" class="wire" d="M158 120H205"/>
+            <g id="kContacts">
+              <path id="k1" class="wire" d="M205 54H222M246 54H281"/>
+              <path id="k2" class="wire" d="M205 87H222M246 87H281"/>
+              <path id="k3" class="wire" d="M205 120H222M246 120H281"/>
+              <path d="M222 54 244 44M222 87 244 77M222 120 244 110" stroke="#a9b8c5" stroke-width="2"/>
+            </g>
+            <text x="231" y="146" text-anchor="middle" class="sch-label">K1</text>
+            <text x="231" y="158" text-anchor="middle" class="sch-small">kontaktor</text>
+            <path id="p1c" class="wire" d="M281 54H322"/>
+            <path id="p2c" class="wire" d="M281 87H322"/>
+            <path id="p3c" class="wire" d="M281 120H322"/>
+            <rect x="322" y="39" width="55" height="96" rx="4" class="symbol"/>
+            <text x="349" y="75" text-anchor="middle" class="sch-label">OL1</text>
+            <text x="349" y="93" text-anchor="middle" class="sch-small">thermal</text>
+            <path id="p1d" class="wire" d="M377 54H428"/>
+            <path id="p2d" class="wire" d="M377 87H428"/>
+            <path id="p3d" class="wire" d="M377 120H428"/>
+            <circle cx="470" cy="87" r="39" class="symbol"/>
+            <text x="470" y="84" text-anchor="middle" class="sch-title">M</text>
+            <text x="470" y="100" text-anchor="middle" class="sch-small">blower</text>
+            <path id="p1e" class="wire" d="M428 54 445 70"/>
+            <path id="p2e" class="wire" d="M428 87H431"/>
+            <path id="p3e" class="wire" d="M428 120 445 104"/>
+
+            <path d="M16 171H744" stroke="#29394a"/>
+            <text x="16" y="191" class="sch-title">RANGKAIAN KONTROL (LADDER)</text>
+            <text x="18" y="224" class="sch-label">L</text>
+            <text x="18" y="252" class="sch-label">N</text>
+            <path id="c1" class="wire" d="M37 220H75"/>
+            <path id="c2" class="wire" d="M75 220H103"/>
+            <path id="c3" class="wire" d="M127 220H163"/>
+            <path id="c4" class="wire" d="M187 220H227"/>
+            <path id="c5" class="wire" d="M251 220H291"/>
+            <path id="c6" class="wire" d="M315 220H356"/>
+            <path id="c7" class="wire" d="M356 220H393"/>
+            <path id="c8" class="wire" d="M423 220H468"/>
+            <path id="c9" class="wire" d="M500 220H565"/>
+            <path id="c10" class="wire" d="M565 220H708V252H37V220"/>
+            <path d="M37 220V252" class="wire"/>
+            <path id="eStopContact" d="M103 220 127 208" class="wire contact closed"/>
+            <path id="stopContact" d="M163 220 187 208" class="wire contact closed"/>
+            <path id="startContact" d="M227 220 251 208" class="wire contact open"/>
+            <path id="auxContact" d="M227 220V236H251V220" class="wire contact open"/>
+            <path id="olContact" d="M291 220 315 208" class="wire contact closed"/>
+            <rect id="coil" x="393" y="205" width="30" height="30" rx="8" class="symbol coil"/>
+            <text x="408" y="224" text-anchor="middle" class="sch-small">K1</text>
+            <path id="c11" class="wire" d="M423 220H468"/>
+            <text x="115" y="206" text-anchor="middle" class="sch-small">E-STOP</text>
+            <text x="175" y="206" text-anchor="middle" class="sch-small">STOP</text>
+            <text x="239" y="206" text-anchor="middle" class="sch-small">START</text>
+            <text x="303" y="206" text-anchor="middle" class="sch-small">OL1</text>
+            <text x="484" y="206" class="sch-small">mode AUTO: thermostat memberi perintah</text>
+            <text x="116" y="245" text-anchor="middle" class="sch-small">NC</text>
+            <text x="176" y="245" text-anchor="middle" class="sch-small">NC</text>
+            <text x="239" y="245" text-anchor="middle" class="sch-small">NO + seal-in K1</text>
+            <text x="303" y="245" text-anchor="middle" class="sch-small">NC</text>
+          </svg>
+        </div>
+        <div class="legend">
+          <span><i></i> Tidak bertegangan</span>
+          <span><i class="energized"></i> Daya aktif</span>
+          <span><i class="control"></i> Koil kontrol aktif</span>
+        </div>
+      </article>
+
+      <aside class="card">
+        <div class="card-head">
+          <div>
+            <div class="card-title">Urutan operasi</div>
+            <div class="card-kicker">Logika simulasi</div>
+          </div>
+        </div>
+        <div class="notes">
+          <h2>Mode manual</h2>
+          <p>Tekan START untuk mengaktifkan kontaktor K1; kontak bantu K1 mempertahankan rangkaian. STOP melepas kontaktor.</p>
+          <h2>Mode otomatis</h2>
+          <p>Blower menyala saat suhu mencapai setpoint dan berhenti setelah suhu turun 2 °C di bawahnya (histeresis).</p>
+          <h2>Proteksi & interlock</h2>
+          <p>Emergency stop atau overload membuka rangkaian kontrol. Reset overload diperlukan sebelum blower dapat dijalankan kembali.</p>
+        </div>
+      </aside>
+    </section>
+
+    <div class="notice">
+      <strong>Catatan:</strong> Ini simulasi edukasi, bukan gambar kerja instalasi. Pemilihan kabel, kontaktor, MCB, setelan overload, grounding, dan rangkaian keselamatan harus ditentukan serta diverifikasi oleh teknisi/insinyur listrik yang kompeten.
+    </div>
+  </main>
+
+  <script>
+    (() => {
+      const $ = (id) => document.getElementById(id);
+      const state = {
+        running: false,
+        mode: "manual",
+        emergency: false,
+        overload: false,
+        temp: 29,
+        setpoint: 30
+      };
+      const powerPaths = [
+        "p1a", "p2a", "p3a", "p1b", "p2b", "p3b",
+        "p1c", "p2c", "p3c", "p1d", "p2d", "p3d",
+        "p1e", "p2e", "p3e", "k1", "k2", "k3"
+      ];
+      const controlPaths = [
+        "c1", "c2", "c3", "c4", "c5", "c6",
+        "c7", "c8", "c9", "c10", "c11"
+      ];
+
+      function render() {
+        const blocked = state.emergency || state.overload;
+        const run = state.running && !blocked;
+
+        $("scene").classList.toggle("running", run);
+        $("statusMetric").textContent = blocked ? "TRIP" : run ? "BERJALAN" : "BERHENTI";
+        $("statusMetric").style.color = blocked
+          ? "var(--red)"
+          : run ? "var(--green)" : "var(--text)";
+        $("speedMetric").textContent = run ? "1.450" : "0";
+        $("currentMetric").textContent = run ? "8.2" : "0.0";
+        $("tempMetric").textContent = state.temp.toFixed(1);
+        $("tempReadout").textContent = state.temp.toFixed(1);
+        $("setpointReadout").textContent = state.setpoint.toFixed(1);
+        $("modeReadout").textContent =
+          `MODE ${state.mode === "manual" ? "MANUAL" : "OTOMATIS"}`;
+
+        $("sceneMessage").textContent = blocked
+          ? state.emergency
+            ? "Emergency stop aktif — rangkaian kontrol terputus."
+            : "Overload terdeteksi — reset proteksi sebelum menjalankan blower."
+          : run
+            ? "Blower aktif — udara diekstraksi melalui duct atap."
+            : state.mode === "auto" && state.temp < state.setpoint
+              ? "Suhu di bawah setpoint — menunggu permintaan pendinginan."
+              : "Menunggu perintah start atau kondisi suhu otomatis.";
+
+        const chip = $("sceneChip");
+        chip.classList.toggle("running", run);
+        chip.classList.toggle("fault", blocked);
+        chip.lastElementChild.textContent =
+          blocked ? "TRIP" : run ? "RUNNING" : "STANDBY";
+
+        $("startBtn").disabled =
+          state.mode === "auto" || blocked || run;
+        $("stopBtn").disabled =
+          !state.running || state.mode === "auto";
+        $("emergencyBtn").classList.toggle("pressed", state.emergency);
+        $("emergencyBtn").textContent = state.emergency
+          ? "✚  EMERGENCY STOP — AKTIF"
+          : "✚  EMERGENCY STOP — NORMAL";
+
+        $("overloadText").textContent =
+          state.overload ? "OL: TRIP" : "OL: normal";
+        $("overloadText").style.color =
+          state.overload ? "var(--red)" : "var(--muted)";
+        $("overloadBtn").textContent =
+          state.overload ? "Reset overload" : "Simulasikan overload";
+
+        powerPaths.forEach((id) =>
+          $(id).classList.toggle("on", run)
+        );
+        controlPaths.forEach((id) =>
+          $(id).classList.toggle("ctrl-on", run)
+        );
+        $("coil").classList.toggle("on", run);
+        $("eStopContact").classList.toggle("closed", !state.emergency);
+        $("eStopContact").classList.toggle("open", state.emergency);
+        $("stopContact").classList.toggle("closed", !state.running);
+        $("stopContact").classList.toggle("open", state.running);
+        $("olContact").classList.toggle("closed", !state.overload);
+        $("olContact").classList.toggle("open", state.overload);
+
+        ["k1", "k2", "k3"].forEach((id) =>
+          $(id).classList.toggle("on", run)
+        );
+        $("startContact").classList.toggle("closed", run);
+        $("auxContact").classList.toggle("closed", run);
+      }
+
+      $("startBtn").addEventListener("click", () => {
+        if (!state.emergency && !state.overload && state.mode === "manual") {
+          state.running = true;
+        }
+        render();
+      });
+
+      $("stopBtn").addEventListener("click", () => {
+        state.running = false;
+        render();
+      });
+
+      $("emergencyBtn").addEventListener("click", () => {
+        state.emergency = !state.emergency;
+        if (state.emergency) state.running = false;
+        render();
+      });
+
+      $("overloadBtn").addEventListener("click", () => {
+        if (state.overload) {
+          state.overload = false;
+        } else {
+          state.overload = true;
+          state.running = false;
+        }
+        render();
+      });
+
+      $("manualMode").addEventListener("click", () => {
+        state.mode = "manual";
+        $("manualMode").classList.add("active");
+        $("autoMode").classList.remove("active");
+        state.running = false;
+        render();
+      });
+
+      $("autoMode").addEventListener("click", () => {
+        state.mode = "auto";
+        $("autoMode").classList.add("active");
+        $("manualMode").classList.remove("active");
+        state.running =
+          !state.emergency &&
+          !state.overload &&
+          state.temp >= state.setpoint;
+        render();
+      });
+
+      $("tempSlider").addEventListener("input", (event) => {
+        state.temp = Number(event.target.value);
+
+        if (state.mode === "auto" && !state.emergency && !state.overload) {
+          if (!state.running && state.temp >= state.setpoint) {
+            state.running = true;
+          }
+          if (state.running && state.temp <= state.setpoint - 2) {
+            state.running = false;
+          }
+        }
+        render();
+      });
+
+      $("setpointSlider").addEventListener("input", (event) => {
+        state.setpoint = Number(event.target.value);
+
+        if (state.mode === "auto" && !state.emergency && !state.overload) {
+          if (!state.running && state.temp >= state.setpoint) {
+            state.running = true;
+          }
+          if (state.running && state.temp <= state.setpoint - 2) {
+            state.running = false;
+          }
+        }
+        render();
+      });
+
+      render();
+    })();
+  </script>
+</body>
+</html>
